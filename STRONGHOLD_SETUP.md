@@ -26,3 +26,7 @@ Population (housing 999 + instant peasants), Popularity (100%), Unit health (you
 ## Build
 
 The GitHub Actions workflow `.github/workflows/android-debug.yml` builds `:app:assembleDebug` and uploads `winlator-app-debug-apk` when successful.
+
+
+## AI castle
+The "AI castle" switch copies `castle.aiv` (your ten-tower castle) over all 16 AI lords x 8 castles in the game's `aiv` folder, keeping `.aiv.bak` backups; switching OFF restores the originals. It only affects a NEW skirmish. `aic.txt` (AI behaviour) is a Unofficial Crusader Patch file and is not used by the plain game.

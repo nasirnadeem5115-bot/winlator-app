@@ -52,6 +52,7 @@ static int g_state[64], g_page = 0, g_ok = 0, g_hp_applied = 0;
 static HBRUSH g_bg;
 static HFONT g_font;
 static HANDLE g_proc = 0;
+static char g_gamedir[MAX_PATH] = "";
 static DWORD g_pid = 0;
 static char g_msg[160] = "Waiting for game...";
 
@@ -166,6 +167,8 @@ static void attach(void) {
     g_proc = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION, FALSE, pid);
     if (!g_proc) { strcpy(g_msg, "Cannot open game process (run both in the same container)."); return; }
     g_pid = pid;
+    { DWORD n = sizeof(g_gamedir); char *sl; g_gamedir[0] = 0;
+      if (QueryFullProcessImageNameA(g_proc, 0, g_gamedir, &n)) { sl = strrchr(g_gamedir, 0x5C); if (sl) sl[1] = 0; else g_gamedir[0] = 0; } }
     g_ok = verify();
     if (g_ok) sprintf(g_msg, "Connected to Stronghold %s. Trainer ACTIVE.", g_build);
     else strcpy(g_msg, "Game found but build not recognised. Use Find gold below.");
@@ -253,7 +256,37 @@ static void extras_tick(void) {
     }
     if (g_x_pow && is_extreme() && rd(a + 0x3974, &v, 4) && v < 7000) { v = 7000; wr(a + 0x3974, &v, 4); }
 }
+
+/* ---- AI castle: copies C:\\shtrainer\\castle.aiv over every AI lord castle in <game folder>\\aiv (backup kept as .bak), or restores them. ---- */
+static const char *lords[] = {"Abbot","caliph","Emir","frederick","marshal","Nizar","phillip","pig","rat","richard","saladin","sheriff","snake","Sultan","wazir","wolf"};
+static int g_x_castle = 0, g_castle_applied = 0, g_castle_n = 0;
+static int castle_apply(int on) {
+    char src[MAX_PATH], dst[MAX_PATH], bak[MAX_PATH]; int l, v, n = 0;
+    if (!g_gamedir[0]) return 0;
+    sprintf(src, "%scastle.aiv", g_dir);
+    if (on && GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) { strcpy(g_msg, "castle.aiv missing in C:\\shtrainer"); return 0; }
+    for (l = 0; l < (int)(sizeof(lords) / sizeof(lords[0])); l++)
+        for (v = 1; v <= 8; v++) {
+            sprintf(dst, "%saiv\\%s%d.aiv", g_gamedir, lords[l], v);
+            sprintf(bak, "%s.bak", dst);
+            if (GetFileAttributesA(dst) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA(bak) == INVALID_FILE_ATTRIBUTES) continue;
+            if (on) {
+                if (GetFileAttributesA(bak) == INVALID_FILE_ATTRIBUTES) CopyFileA(dst, bak, TRUE);
+                if (CopyFileA(src, dst, FALSE)) n++;
+            } else if (GetFileAttributesA(bak) != INVALID_FILE_ATTRIBUTES) {
+                if (CopyFileA(bak, dst, FALSE)) { DeleteFileA(bak); n++; }
+            }
+        }
+    g_castle_n = on ? n : 0;
+    return n > 0;
+}
+static void castle_sync(void) {
+    if (!g_ok || g_x_castle == g_castle_applied) return;
+    if (castle_apply(g_x_castle)) g_castle_applied = g_x_castle;
+    else g_castle_applied = g_x_castle;   /* do not retry forever */
+}
 static int extras_set(const char *g, int on) {
+    if (!strcmp(g, "castle")) { g_x_castle = on; return 1; }
     if (!strcmp(g, "popularity")) { g_x_pop = on; return 1; }
     if (!strcmp(g, "population")) { g_x_pop2 = on; return 1; }
     if (!strcmp(g, "power")) { g_x_pow = on; return 1; }
@@ -301,6 +334,7 @@ static void bridge_poll(void) {
         fclose(f);
     }
     if (g_ok) hp_apply(g_x_hp);
+    castle_sync();
     sprintf(p, "%sstatus.txt", g_dir); sprintf(tmp, "%sstatus.tmp", g_dir);
     f = fopen(tmp, "w");
     if (f) {
@@ -315,6 +349,7 @@ static void bridge_poll(void) {
             fprintf(f, "v.population=%ld\n", (g_ok && rd(pop_va() + 0x14, &v, 4)) ? (long)v : -1L);
             fprintf(f, "v.power=%ld\n", (g_ok && is_extreme() && rd(pop_va() + 0x3974, &v, 4)) ? (long)v : -1L);
             fprintf(f, "v.health=%d\n", g_hp_applied);
+            fprintf(f, "v.castle=%d\n", g_castle_applied ? g_castle_n : 0);
         }
         fclose(f);
         MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);

@@ -676,6 +676,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             }
+            try (java.io.InputStream in = getAssets().open("trainer/castle.aiv");
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, "castle.aiv"))) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } catch (Exception ignored) { }
             trainerExeReady = true;
         } catch (Exception e) {
             trainerExeReady = new File(trainerDir(), "Trainer.exe").exists();
@@ -789,7 +795,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             {"🪙", "Gold", "gold"}, {"🪵", "Wood", "wood"}, {"🪨", "Stone", "stone"}, {"⛓", "Iron", "iron"},
             {"🔥", "Pitch", "pitch"}, {"🍎", "Food", "food"}, {"⚔", "Weapons", "weapons"},
             {"👥", "Population", "population"}, {"⭐", "Popularity", "popularity"}, {"❤️", "Unit health", "health"},
-            {"⚡", "Power bar (Extreme)", "power"}
+            {"⚡", "Power bar (Extreme)", "power"},
+            {"🏰", "AI castle (new game)", "castle"}
         };
         final java.util.HashMap<String, TextView> valueViews = new java.util.HashMap<>();
         for (String[] item : items) {
@@ -918,6 +925,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         if (ok && v != null && !v.equals("-1")) {
                             if (e.getKey().equals("health")) shown = v.equals("1") ? "Active: your units take no damage" : "";
                             else if (e.getKey().equals("popularity")) shown = "Now: " + v + "%";
+                            else if (e.getKey().equals("castle")) shown = v.equals("0") ? "" : "Installed on " + v + " AI castles - start a NEW skirmish";
                             else shown = "Now: " + v;
                         }
                         e.getValue().setText(shown);
