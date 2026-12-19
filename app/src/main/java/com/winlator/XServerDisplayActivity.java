@@ -18,6 +18,13 @@ import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.Spinner;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Button;
+import android.view.Gravity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.app.AlertDialog;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -136,6 +143,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private View trainerBubble;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -630,7 +638,84 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
+        installTrainerOverlay(rootView);
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+    }
+
+    /**
+     * Stronghold trainer entry point. This overlay is deliberately separate from
+     * Winlator's touch controls. Game-memory actions are not exposed until a
+     * matching executable build has been identified and the action is validated.
+     */
+    private void installTrainerOverlay(FrameLayout rootView) {
+        TextView bubble = new TextView(this);
+        bubble.setText("T");
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(18);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setElevation(12f);
+        GradientDrawable bubbleBg = new GradientDrawable();
+        bubbleBg.setShape(GradientDrawable.OVAL);
+        bubbleBg.setColor(Color.rgb(170, 35, 190));
+        bubbleBg.setStroke(2, Color.WHITE);
+        bubble.setBackground(bubbleBg);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            (int)(52 * getResources().getDisplayMetrics().density),
+            (int)(52 * getResources().getDisplayMetrics().density),
+            Gravity.END | Gravity.CENTER_VERTICAL);
+        lp.setMargins(0, 0, (int)(12 * getResources().getDisplayMetrics().density), 0);
+        rootView.addView(bubble, lp);
+        trainerBubble = bubble;
+        bubble.setOnClickListener(v -> showStrongholdTrainerPanel());
+    }
+
+    private void showStrongholdTrainerPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(18 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad, pad, pad, pad);
+        panel.setBackgroundColor(Color.rgb(30, 24, 38));
+
+        TextView heading = new TextView(this);
+        heading.setText("STRONGHOLD TRAINER");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(19);
+        heading.setGravity(Gravity.CENTER);
+        panel.addView(heading);
+
+        TextView game = new TextView(this);
+        String gameName = shortcut != null ? shortcut.name : "Windows desktop session";
+        game.setText("Session: " + gameName);
+        game.setTextColor(Color.LTGRAY);
+        game.setPadding(0, pad / 2, 0, pad / 2);
+        panel.addView(game);
+
+        TextView status = new TextView(this);
+        status.setText("Trainer interface loaded. Game-memory connection is not yet validated for this EXE. Cheat actions are locked to prevent fake or unsafe changes.");
+        status.setTextColor(Color.rgb(255, 210, 120));
+        status.setPadding(0, 0, 0, pad);
+        panel.addView(status);
+
+        String[] resources = {"Gold", "Wood", "Stone", "Iron", "Pitch", "Food", "Weapons", "Population", "Popularity", "Unit health"};
+        for (String resource : resources) {
+            Button action = new Button(this);
+            action.setAllCaps(false);
+            action.setText(resource + " — not connected");
+            action.setEnabled(false);
+            panel.addView(action, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+
+        TextView note = new TextView(this);
+        note.setText("Next validation: identify the running game process and verify its resource values before enabling any trainer switch.");
+        note.setTextColor(Color.LTGRAY);
+        note.setPadding(0, pad, 0, 0);
+        panel.addView(note);
+
+        new AlertDialog.Builder(this)
+            .setView(panel)
+            .setPositiveButton("Close", (dialog, which) -> dialog.dismiss())
+            .show();
     }
 
     private void showInputControlsDialog() {
