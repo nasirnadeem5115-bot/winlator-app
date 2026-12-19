@@ -173,7 +173,7 @@ static void attach(void) {
 /* ---- Bridge: the Winlator app overlay talks to us through C:\shtrainer\cmd.txt / status.txt ---- */
 static const struct { const char *g; int a, b; } groups[] = {
     {"gold", 0, 0}, {"wood", 1, 1}, {"stone", 2, 2}, {"iron", 3, 3}, {"pitch", 4, 4},
-    {"food", 8, 11}, {"weapons", 13, 20},
+    {"food", 5, 12}, {"weapons", 13, 20},
 };
 static const char *g_dir = "C:\\shtrainer\\";
 static int g_bridge = 0;
@@ -259,6 +259,22 @@ static void refresh(void) {
     SetWindowTextA(g_status, g_msg);
 }
 
+
+/* Keeps every switched-ON item at FLOOR_TOTAL. Runs every few ms so the game cannot overwrite it between ticks. */
+static DWORD WINAPI freeze_thread(LPVOID unused) {
+    for (;;) {
+        Sleep(4);
+        if (g_ok) {
+            int i;
+            for (i = 0; i < N; i++) if (g_state[i]) {
+                DWORD v;
+                if (readv(i, &v) && v < FLOOR_TOTAL) writev(i, FLOOR_TOTAL);
+            }
+        }
+    }
+    return 0;
+}
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_COMMAND: {
@@ -289,9 +305,6 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         int i;
         attach();
         bridge_poll();
-        if (g_ok) for (i = 0; i < N; i++) if (g_state[i]) {
-            DWORD v; if (readv(i, &v) && v < FLOOR_TOTAL) writev(i, FLOOR_TOTAL);
-        }
         refresh();
         return 0; }
     case WM_CTLCOLORSTATIC: {
@@ -337,6 +350,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     mk("STATIC", "Find: type gold shown in game > Scan. Spend/earn gold, type new > Next.", WS_VISIBLE | SS_LEFT, 12, 606, 380, 44, 0);
     show_page(); attach(); refresh();
     SetTimer(g_wnd, 1, 200, 0);
+    CreateThread(0, 0, freeze_thread, 0, 0, 0);
     while (GetMessageA(&msg, 0, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageA(&msg); }
     return 0;
 }
