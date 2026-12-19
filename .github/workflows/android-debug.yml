@@ -15,7 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  trainer-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x86 }
+      - name: Build Trainer.exe (32-bit)
+        shell: cmd
+        run: |
+          cd trainer
+          cl /nologo /O1 /GS- /W3 /MT trainer.c /Fe:Trainer.exe user32.lib gdi32.lib kernel32.lib /link /SUBSYSTEM:WINDOWS
+      - uses: actions/upload-artifact@v4
+        with: { name: trainer-exe, path: trainer/Trainer.exe, if-no-files-found: error }
+
   android-debug:
+    needs: trainer-exe
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -23,6 +38,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - name: Download Trainer.exe into app assets
+        uses: actions/download-artifact@v4
+        with:
+          name: trainer-exe
+          path: app/src/main/assets/trainer
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5

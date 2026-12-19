@@ -354,6 +354,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
+        trainerHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
@@ -645,14 +646,87 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     /**
-     * Stronghold trainer overlay. The compact panel is anchored to the floating
-     * trainer button and never covers the entire game display.
+     * Stronghold trainer overlay. Switches talk to Trainer.exe (running inside Wine) through
+     * C:\shtrainer\cmd.txt / status.txt, so ON/OFF really changes game memory when connected.
      */
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    private final android.os.Handler trainerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.LinkedHashMap<String, Boolean> trainerOn = new java.util.LinkedHashMap<>();
+    private int trainerSeq = 0;
+    private long trainerLastLaunch = 0;
+    private boolean trainerExeReady = false;
+
+    private File trainerDir() {
+        return new File(container.getRootDir(), ".wine/drive_c/shtrainer");
+    }
+
+    private void prepareTrainer() {
+        try {
+            File dir = trainerDir();
+            dir.mkdirs();
+            new File(dir, "cmd.txt").delete();
+            new File(dir, "status.txt").delete();
+            File exe = new File(dir, "Trainer.exe");
+            try (java.io.InputStream in = getAssets().open("trainer/Trainer.exe");
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(exe)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            trainerExeReady = true;
+        } catch (Exception e) {
+            trainerExeReady = new File(trainerDir(), "Trainer.exe").exists();
+        }
+    }
+
+    private void launchTrainer() {
+        if (!trainerExeReady) return;
+        trainerLastLaunch = System.currentTimeMillis();
+        winHandler.exec("C:\\shtrainer\\Trainer.exe /bridge");
+    }
+
+    /** Rewrites cmd.txt: current ON/OFF state of every group plus optional one-shot commands. */
+    private synchronized void sendTrainerCommands(String... oneShot) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("seq ").append(++trainerSeq).append('\n');
+            for (java.util.Map.Entry<String, Boolean> e : trainerOn.entrySet())
+                sb.append("on ").append(e.getKey()).append(' ').append(e.getValue() ? 1 : 0).append('\n');
+            for (String s : oneShot) sb.append(s).append('\n');
+            File dir = trainerDir();
+            dir.mkdirs();
+            File tmp = new File(dir, "cmd.tmp");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                out.write(sb.toString().getBytes());
+            }
+            tmp.renameTo(new File(dir, "cmd.txt"));
+        } catch (Exception ignored) {}
+    }
+
+    /** Returns key/value pairs from status.txt, or null if the trainer is not running. */
+    private java.util.HashMap<String, String> readTrainerStatus() {
+        File f = new File(trainerDir(), "status.txt");
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 4000) return null;
+        java.util.HashMap<String, String> map = new java.util.HashMap<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int i = line.indexOf('=');
+                if (i > 0) map.put(line.substring(0, i), line.substring(i + 1));
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return map;
+    }
+
     private void installTrainerOverlay(FrameLayout rootView) {
+        prepareTrainer();
+        trainerHandler.postDelayed(this::launchTrainer, 12000);
+
         TextView bubble = new TextView(this);
         bubble.setText("T");
         bubble.setTextColor(Color.WHITE);
@@ -704,18 +778,21 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         panel.addView(titleRow);
 
         TextView info = new TextView(this);
-        info.setText("CONTROL TEST MODE: switches respond to touch. Game-memory connection is not implemented yet; game resources will not change.");
+        info.setText("Starting trainer...");
         info.setTextColor(Color.rgb(255, 205, 125));
         info.setTextSize(11);
         info.setPadding(0, dp(4), 0, dp(10));
         panel.addView(info);
 
+        // {icon, label, group key (null = not available yet)}
         String[][] items = {
-            {"🪙", "Gold"}, {"🪵", "Wood"}, {"🪨", "Stone"}, {"⛓", "Iron"},
-            {"🔥", "Pitch"}, {"🍎", "Food"}, {"⚔", "Weapons"}, {"👥", "Population"},
-            {"⭐", "Popularity"}, {"❤️", "Unit health"}
+            {"🪙", "Gold", "gold"}, {"🪵", "Wood", "wood"}, {"🪨", "Stone", "stone"}, {"⛓", "Iron", "iron"},
+            {"🔥", "Pitch", "pitch"}, {"🍎", "Food", "food"}, {"⚔", "Weapons", "weapons"},
+            {"👥", "Population", null}, {"⭐", "Popularity", null}, {"❤️", "Unit health", null}
         };
+        final java.util.HashMap<String, TextView> valueViews = new java.util.HashMap<>();
         for (String[] item : items) {
+            final String group = item[2];
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -735,30 +812,70 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             symbol.setGravity(Gravity.CENTER);
             row.addView(symbol, new LinearLayout.LayoutParams(dp(34), dp(42)));
 
+            LinearLayout nameCol = new LinearLayout(this);
+            nameCol.setOrientation(LinearLayout.VERTICAL);
+            nameCol.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new TextView(this);
             name.setText(item[1]);
             name.setTextColor(Color.WHITE);
             name.setTextSize(14);
-            row.addView(name, new LinearLayout.LayoutParams(0, dp(42), 1));
+            nameCol.addView(name);
+            TextView value = new TextView(this);
+            value.setText(group == null ? "not available yet" : "");
+            value.setTextColor(Color.LTGRAY);
+            value.setTextSize(10);
+            nameCol.addView(value);
+            row.addView(nameCol, new LinearLayout.LayoutParams(0, dp(42), 1));
 
             Switch toggle = new Switch(this);
             toggle.setText("");
-            toggle.setChecked(false);
-            toggle.setEnabled(true);
-            toggle.setContentDescription(item[1] + " control test switch; game-memory cheat is not connected");
-            toggle.setOnCheckedChangeListener((button, checked) -> {
-                info.setText(item[1] + (checked ? " switch is ON" : " switch is OFF") + ". This confirms the control responds; the game value is unchanged until a verified memory bridge is added.");
-            });
+            if (group == null) {
+                toggle.setEnabled(false);
+            } else {
+                valueViews.put(group, value);
+                toggle.setChecked(Boolean.TRUE.equals(trainerOn.get(group)));
+                toggle.setOnCheckedChangeListener((button, checked) -> {
+                    trainerOn.put(group, checked);
+                    sendTrainerCommands();
+                });
+            }
             row.addView(toggle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
         }
 
-        TextView footer = new TextView(this);
-        footer.setText("Touch switches to test ON/OFF. These are responsive UI controls only, not active game cheats yet.");
-        footer.setTextColor(Color.LTGRAY);
-        footer.setTextSize(10);
-        footer.setPadding(0, dp(4), 0, 0);
-        panel.addView(footer);
+        // Find Gold: used when the game build is not recognised automatically
+        TextView findLabel = new TextView(this);
+        findLabel.setText("Find gold (if status asks): type the gold shown in game, press Scan; spend/earn gold, type new number, press Next.");
+        findLabel.setTextColor(Color.LTGRAY);
+        findLabel.setTextSize(10);
+        findLabel.setPadding(0, dp(6), 0, dp(4));
+        panel.addView(findLabel);
+
+        LinearLayout findRow = new LinearLayout(this);
+        findRow.setOrientation(LinearLayout.HORIZONTAL);
+        findRow.setGravity(Gravity.CENTER_VERTICAL);
+        final android.widget.EditText goldInput = new android.widget.EditText(this);
+        goldInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        goldInput.setHint("gold");
+        goldInput.setTextColor(Color.WHITE);
+        goldInput.setHintTextColor(Color.GRAY);
+        goldInput.setTextSize(14);
+        findRow.addView(goldInput, new LinearLayout.LayoutParams(0, dp(44), 1));
+        Button scanBtn = new Button(this);
+        scanBtn.setText("Scan");
+        scanBtn.setOnClickListener(v -> {
+            String t = goldInput.getText().toString().trim();
+            if (!t.isEmpty()) sendTrainerCommands("scan " + t);
+        });
+        findRow.addView(scanBtn, new LinearLayout.LayoutParams(dp(76), dp(44)));
+        Button nextBtn = new Button(this);
+        nextBtn.setText("Next");
+        nextBtn.setOnClickListener(v -> {
+            String t = goldInput.getText().toString().trim();
+            if (!t.isEmpty()) sendTrainerCommands("next " + t);
+        });
+        findRow.addView(nextBtn, new LinearLayout.LayoutParams(dp(76), dp(44)));
+        panel.addView(findRow);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -772,13 +889,38 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(16));
         popup.setClippingEnabled(true);
+        popup.setFocusable(true);
+        popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
         close.setOnClickListener(v -> popup.dismiss());
+
+        final Runnable poll = new Runnable() {
+            @Override
+            public void run() {
+                java.util.HashMap<String, String> st = readTrainerStatus();
+                if (st == null) {
+                    info.setText(trainerExeReady
+                        ? "Trainer is starting... (start the game first; this can take a few seconds)"
+                        : "Trainer.exe is missing from this app build.");
+                    if (trainerExeReady && System.currentTimeMillis() - trainerLastLaunch > 8000) launchTrainer();
+                } else {
+                    info.setText(st.get("msg") != null ? st.get("msg") : "");
+                    boolean ok = "1".equals(st.get("ok"));
+                    for (java.util.Map.Entry<String, TextView> e : valueViews.entrySet()) {
+                        String v = st.get("v." + e.getKey());
+                        e.getValue().setText(ok && v != null && !v.equals("-1") ? "Now: " + v : "");
+                    }
+                }
+                if (popup.isShowing()) trainerHandler.postDelayed(this, 700);
+            }
+        };
+        popup.setOnDismissListener(() -> trainerHandler.removeCallbacks(poll));
 
         View anchor = trainerBubble;
         anchor.post(() -> {
             if (!isFinishing() && anchor.getParent() != null && !popup.isShowing()) {
                 popup.showAsDropDown(anchor, -((width - anchor.getWidth()) / 2), dp(4),
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                trainerHandler.post(poll);
             }
         });
     }

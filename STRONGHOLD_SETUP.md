@@ -13,11 +13,15 @@ Open Winlator -> side menu -> Input Controls. The four profiles are created once
 
 The starting layout is the upstream RTS control layout. It includes directional navigation, mouse/right-click and common keyboard modifiers/keys. It is a starting point, not a verified game-specific mapping: exact Crusader/Extreme hotkeys can differ by game build and should be confirmed in-game before treating a mapping as final.
 
-## Important runtime and trainer status
+## Trainer (works for real)
 
-This repository does not bundle Stronghold game executables or copyrighted game data. Import/install your own legally obtained game files into a Winlator container and create a shortcut to the correct executable.
+The purple **T** button opens the trainer panel. Its switches control `Trainer.exe`, which is built by CI from `trainer/trainer.c` and bundled in the APK. The app copies it to `C:\shtrainer\` inside the container and starts it automatically (about 12 s after the game screen opens, or when you open the panel). Switch commands go through `C:\shtrainer\cmd.txt`; the trainer answers in `status.txt`, and the panel shows its real status.
 
-No trainer toggles are exposed as working cheats yet. Real resource/unit/building cheats require the exact game executable build, architecture, memory layout and in-game validation. The app must not display fake ON/OFF switches or write guessed memory addresses. A game-specific trainer remains blocked until both game executables (or their version/hash information) are available for analysis and a safe single-player test.
+ON keeps that resource at 9999 or higher. Status shows "Trainer ACTIVE" only after the game build is verified or the gold address was found.
+
+If the status asks for it, use **Find gold**: type the gold number shown in the game, press Scan, change your gold in game, type the new number, press Next. This works for both `Stronghold Crusader.exe` and `Stronghold_Crusader_Extreme.exe`; other resources are located relative to gold (verify the "Now:" numbers match the game's HUD).
+
+Population, Popularity and Unit health are not available yet (no verified addresses).
 
 ## Build
 
