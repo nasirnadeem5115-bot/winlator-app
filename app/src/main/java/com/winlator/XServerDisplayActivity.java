@@ -24,7 +24,8 @@ import android.widget.Button;
 import android.view.Gravity;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.app.AlertDialog;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -643,60 +644,58 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     /**
-     * Stronghold trainer entry point. This overlay is deliberately separate from
-     * Winlator's touch controls. Game-memory actions are not exposed until a
-     * matching executable build has been identified and the action is validated.
+     * Stronghold trainer overlay. The compact panel is anchored to the floating
+     * trainer button and never covers the entire game display.
      */
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
     private void installTrainerOverlay(FrameLayout rootView) {
         TextView bubble = new TextView(this);
         bubble.setText("T");
         bubble.setTextColor(Color.WHITE);
         bubble.setTextSize(18);
         bubble.setGravity(Gravity.CENTER);
-        bubble.setElevation(12f);
+        bubble.setElevation(dp(10));
         GradientDrawable bubbleBg = new GradientDrawable();
         bubbleBg.setShape(GradientDrawable.OVAL);
         bubbleBg.setColor(Color.rgb(170, 35, 190));
-        bubbleBg.setStroke(2, Color.WHITE);
+        bubbleBg.setStroke(dp(2), Color.WHITE);
         bubble.setBackground(bubbleBg);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-            (int)(52 * getResources().getDisplayMetrics().density),
-            (int)(52 * getResources().getDisplayMetrics().density),
-            Gravity.END | Gravity.CENTER_VERTICAL);
-        lp.setMargins(0, 0, (int)(12 * getResources().getDisplayMetrics().density), 0);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48),
+            Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = dp(8);
         rootView.addView(bubble, lp);
         trainerBubble = bubble;
         bubble.setOnClickListener(v -> showStrongholdTrainerPanel());
     }
 
     private void showStrongholdTrainerPanel() {
+        if (!(trainerBubble instanceof View) || trainerBubble.getParent() == null) return;
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(18 * getResources().getDisplayMetrics().density);
+        int pad = dp(12);
         panel.setPadding(pad, pad, pad, pad);
         panel.setBackgroundColor(Color.rgb(30, 24, 38));
 
         TextView heading = new TextView(this);
         heading.setText("STRONGHOLD TRAINER");
         heading.setTextColor(Color.WHITE);
-        heading.setTextSize(19);
+        heading.setTextSize(18);
         heading.setGravity(Gravity.CENTER);
         panel.addView(heading);
 
-        TextView game = new TextView(this);
-        String gameName = shortcut != null ? shortcut.name : "Windows desktop session";
-        game.setText("Session: " + gameName);
-        game.setTextColor(Color.LTGRAY);
-        game.setPadding(0, pad / 2, 0, pad / 2);
-        panel.addView(game);
-
         TextView status = new TextView(this);
-        status.setText("Trainer interface loaded. Game-memory connection is not yet validated for this EXE. Cheat actions are locked to prevent fake or unsafe changes.");
+        status.setText("Game memory is not connected. Cheat buttons remain disabled so they cannot pretend to change resources.");
         status.setTextColor(Color.rgb(255, 210, 120));
-        status.setPadding(0, 0, 0, pad);
+        status.setPadding(0, dp(8), 0, dp(10));
         panel.addView(status);
 
-        String[] resources = {"Gold", "Wood", "Stone", "Iron", "Pitch", "Food", "Weapons", "Population", "Popularity", "Unit health"};
+        String[] resources = {"Gold", "Wood", "Stone", "Iron", "Pitch", "Food",
+            "Weapons", "Population", "Popularity", "Unit health"};
         for (String resource : resources) {
             Button action = new Button(this);
             action.setAllCaps(false);
@@ -707,15 +706,30 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         TextView note = new TextView(this);
-        note.setText("Next validation: identify the running game process and verify its resource values before enabling any trainer switch.");
+        note.setText("These controls will only be enabled after each resource is verified against the running game.");
         note.setTextColor(Color.LTGRAY);
-        note.setPadding(0, pad, 0, 0);
+        note.setPadding(0, dp(8), 0, 0);
         panel.addView(note);
 
-        new AlertDialog.Builder(this)
-            .setView(panel)
-            .setPositiveButton("Close", (dialog, which) -> dialog.dismiss())
-            .show();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+
+        int width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(24));
+        int height = Math.min(dp(420), (int)(getResources().getDisplayMetrics().heightPixels * 0.62f));
+        PopupWindow popup = new PopupWindow(scroll, width, height, true);
+        popup.setBackgroundDrawable(new GradientDrawable());
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(14));
+        popup.setClippingEnabled(true);
+
+        View anchor = trainerBubble;
+        anchor.post(() -> {
+            if (!isFinishing() && anchor.getParent() != null && !popup.isShowing()) {
+                popup.showAsDropDown(anchor, -((width - anchor.getWidth()) / 2), dp(6),
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            }
+        });
     }
 
     private void showInputControlsDialog() {
