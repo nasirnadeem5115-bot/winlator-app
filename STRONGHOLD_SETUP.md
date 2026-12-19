@@ -30,3 +30,5 @@ The GitHub Actions workflow `.github/workflows/android-debug.yml` builds `:app:a
 
 ## AI castle
 The "AI castle" switch copies `castle.aiv` (your ten-tower castle) over all 16 AI lords x 8 castles in the game's `aiv` folder, keeping `.aiv.bak` backups; switching OFF restores the originals. It only affects a NEW skirmish. `aic.txt` (AI behaviour) is a Unofficial Crusader Patch file and is not used by the plain game.
+
+Pick the lord in the spinner under the switches: only that lord's castles are replaced, all other lords keep their originals. The game reads the castle files when it starts, so close and reopen the game after changing it.

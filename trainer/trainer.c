@@ -261,12 +261,14 @@ static void extras_tick(void) {
 static const char *lords[] = {"Abbot","caliph","Emir","frederick","marshal","Nizar","phillip","pig","rat","richard","saladin","sheriff","snake","Sultan","wazir","wolf"};
 static int g_x_castle = 0, g_castle_applied = 0, g_castle_n = 0;
 static char g_cmsg[300] = "";
-static int castle_apply(int on) {
+static char g_castle_lord[32] = "all", g_castle_done[32] = "";   /* wanted lord / lord already installed */
+static int castle_apply(int on, const char *only) {
     char src[MAX_PATH], dst[MAX_PATH], bak[MAX_PATH]; int l, v, n = 0;
     if (!g_gamedir[0]) { strcpy(g_cmsg, "game folder unknown"); return 0; }
     sprintf(src, "%scastle.aiv", g_dir);
     if (on && GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) { strcpy(g_cmsg, "castle.aiv missing in C:\\shtrainer (reinstall latest APK)"); return 0; }
-    for (l = 0; l < (int)(sizeof(lords) / sizeof(lords[0])); l++)
+    for (l = 0; l < (int)(sizeof(lords) / sizeof(lords[0])); l++) {
+        if (on && strcmp(only, "all") && _stricmp(only, lords[l])) continue;
         for (v = 1; v <= 8; v++) {
             sprintf(dst, "%saiv\\%s%d.aiv", g_gamedir, lords[l], v);
             sprintf(bak, "%s.bak", dst);
@@ -278,15 +280,20 @@ static int castle_apply(int on) {
                 if (CopyFileA(bak, dst, FALSE)) { DeleteFileA(bak); n++; }
             }
         }
+    }
     g_castle_n = on ? n : 0;
-    if (n > 0) sprintf(g_cmsg, "%s %d files in %saiv", on ? "replaced" : "restored", n, g_gamedir);
+    if (n > 0) sprintf(g_cmsg, "%s %d files (%s) in %saiv", on ? "replaced" : "restored", n, on ? only : "all", g_gamedir);
     else sprintf(g_cmsg, "no aiv files found in %saiv", g_gamedir);
     return n > 0;
 }
+/* Desired state = (switch ON ? chosen lord : nothing). Always restores the originals first, then installs the chosen lord. */
 static void castle_sync(void) {
-    if (!g_ok || g_x_castle == g_castle_applied) return;
-    if (castle_apply(g_x_castle)) g_castle_applied = g_x_castle;
-    else g_castle_applied = g_x_castle;   /* do not retry forever */
+    const char *want = g_x_castle ? g_castle_lord : "";
+    if (!g_ok || !strcmp(want, g_castle_done)) return;
+    castle_apply(0, "");
+    if (want[0]) castle_apply(1, want);
+    strcpy(g_castle_done, want);
+    g_castle_applied = want[0] ? 1 : 0;
 }
 static int extras_set(const char *g, int on) {
     if (!strcmp(g, "castle")) { g_x_castle = on; return 1; }
@@ -329,6 +336,7 @@ static void bridge_poll(void) {
                 if (sscanf(line, "%15s %31s %ld", c, a, &n) >= 2) {
                     if (!strcmp(c, "on")) group_set(a, (int)n != 0);
                     else if (!strcmp(c, "give")) group_give(a);
+                    else if (!strcmp(c, "castlelord")) { strncpy(g_castle_lord, a, 31); g_castle_lord[31] = 0; }
                     else if (!strcmp(c, "scan")) do_scan(1, (DWORD)strtoul(a, 0, 10));
                     else if (!strcmp(c, "next")) do_scan(0, (DWORD)strtoul(a, 0, 10));
                 }

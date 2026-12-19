@@ -656,6 +656,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private final android.os.Handler trainerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.LinkedHashMap<String, Boolean> trainerOn = new java.util.LinkedHashMap<>();
     private int trainerSeq = 0;
+    private String trainerCastleLord = "all";
     private long trainerLastLaunch = 0;
     private boolean trainerExeReady = false;
 
@@ -701,6 +702,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             sb.append("seq ").append(++trainerSeq).append('\n');
             for (java.util.Map.Entry<String, Boolean> e : trainerOn.entrySet())
                 sb.append("on ").append(e.getKey()).append(' ').append(e.getValue() ? 1 : 0).append('\n');
+            sb.append("castlelord ").append(trainerCastleLord).append('\n');
             for (String s : oneShot) sb.append(s).append('\n');
             File dir = trainerDir();
             dir.mkdirs();
@@ -850,6 +852,33 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             row.addView(toggle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
         }
+
+        // Which AI lord gets the custom castle (the others keep their own castles)
+        TextView castleLabel = new TextView(this);
+        castleLabel.setText("AI castle goes to this lord only (look at the lord name in game; others keep their own):");
+        castleLabel.setTextColor(Color.LTGRAY);
+        castleLabel.setTextSize(10);
+        castleLabel.setPadding(dp(4), dp(2), 0, dp(2));
+        panel.addView(castleLabel);
+        final String[] lordNames = {"all", "Abbot", "caliph", "Emir", "frederick", "marshal", "Nizar", "phillip", "pig", "rat", "richard", "saladin", "sheriff", "snake", "Sultan", "wazir", "wolf"};
+        final String[] lordLabels = {"All lords", "Abbot", "Caliph", "Emir", "Frederick", "Marshal", "Nizar", "Phillip", "Pig", "Rat", "Richard (Lionheart)", "Saladin", "Sheriff", "Snake", "Sultan", "Wazir", "Wolf"};
+        android.widget.Spinner lordSpinner = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> lordAdapter = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, lordLabels) {
+            @Override public View getView(int p, View c, android.view.ViewGroup g) {
+                TextView t = (TextView) super.getView(p, c, g); t.setTextColor(Color.WHITE); return t; }
+            @Override public View getDropDownView(int p, View c, android.view.ViewGroup g) {
+                TextView t = (TextView) super.getDropDownView(p, c, g); t.setTextColor(Color.BLACK); return t; }
+        };
+        lordAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        lordSpinner.setAdapter(lordAdapter);
+        for (int i = 0; i < lordNames.length; i++) if (lordNames[i].equals(trainerCastleLord)) lordSpinner.setSelection(i);
+        lordSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View v, int pos, long id) {
+                if (!lordNames[pos].equals(trainerCastleLord)) { trainerCastleLord = lordNames[pos]; sendTrainerCommands(); }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        panel.addView(lordSpinner);
 
         // Find Gold: only shown when the game build is not recognised automatically
         final LinearLayout findBox = new LinearLayout(this);
