@@ -107,9 +107,56 @@ public class InputControlsManager {
 
         Collections.sort(profiles);
         this.profiles = profiles;
+        installStrongholdProfilesIfNeeded();
         profilesLoaded = true;
     }
 
+    /**
+     * Creates editable Stronghold-specific copies of the built-in RTS touch layout.
+     * These are control presets only; they do not modify game files or claim to enable cheats.
+     */
+    private void installStrongholdProfilesIfNeeded() {
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        if (preferences.getBoolean("stronghold_controls_seeded_v1", false)) return;
+
+        File sourceFile = ControlsProfile.getProfileFile(context, 1);
+        if (!sourceFile.isFile()) return;
+
+        String[] names = new String[] {
+            "Crusader - Simple",
+            "Crusader - Power",
+            "Crusader Extreme - Simple",
+            "Crusader Extreme - Power"
+        };
+
+        try {
+            JSONObject template = new JSONObject(FileUtils.readString(sourceFile));
+            for (String name : names) {
+                boolean alreadyExists = false;
+                for (ControlsProfile profile : profiles) {
+                    if (name.equals(profile.getName())) {
+                        alreadyExists = true;
+                        break;
+                    }
+                }
+                if (alreadyExists) continue;
+
+                int newId = ++maxProfileId;
+                JSONObject copy = new JSONObject(template.toString());
+                copy.put("id", newId);
+                copy.put("name", name);
+                File targetFile = ControlsProfile.getProfileFile(context, newId);
+                FileUtils.writeString(targetFile, copy.toString());
+                ControlsProfile profile = loadProfile(context, targetFile);
+                if (profile != null) profiles.add(profile);
+            }
+            Collections.sort(profiles);
+            preferences.edit().putBoolean("stronghold_controls_seeded_v1", true).apply();
+        }
+        catch (JSONException e) {
+            // Leave the migration flag unset so a later launch can retry safely.
+        }
+    }
     public ControlsProfile createProfile(String name) {
         ControlsProfile profile = new ControlsProfile(context, ++maxProfileId);
         profile.setName(name);
