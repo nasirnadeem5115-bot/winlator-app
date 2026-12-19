@@ -19,7 +19,7 @@ The purple **T** button opens the trainer panel. Its switches control `Trainer.e
 
 ON keeps that resource at 9999 or higher. Status shows "Trainer ACTIVE" only after the game build is verified or the gold address was found.
 
-If the status asks for it, use **Find gold**: type the gold number shown in the game, press Scan, change your gold in game, type the new number, press Next. This works for both `Stronghold Crusader.exe` and `Stronghold_Crusader_Extreme.exe`; other resources are located relative to gold (verify the "Now:" numbers match the game's HUD).
+Both `Stronghold Crusader.exe` and `Stronghold_Crusader_Extreme.exe` are recognised automatically (gold address of player 1 and the resource layout were taken from the two exes), so only the ON/OFF switches are needed. The **Find gold** scan box appears only if the status says the build is not recognised (some other version).
 
 Population, Popularity and Unit health are not available yet (no verified addresses).
 

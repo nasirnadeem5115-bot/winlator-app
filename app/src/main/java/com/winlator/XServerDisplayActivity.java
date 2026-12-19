@@ -843,13 +843,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
         }
 
-        // Find Gold: used when the game build is not recognised automatically
+        // Find Gold: only shown when the game build is not recognised automatically
+        final LinearLayout findBox = new LinearLayout(this);
+        findBox.setOrientation(LinearLayout.VERTICAL);
+        findBox.setVisibility(View.GONE);
         TextView findLabel = new TextView(this);
         findLabel.setText("Find gold (if status asks): type the gold shown in game, press Scan; spend/earn gold, type new number, press Next.");
         findLabel.setTextColor(Color.LTGRAY);
         findLabel.setTextSize(10);
         findLabel.setPadding(0, dp(6), 0, dp(4));
-        panel.addView(findLabel);
+        findBox.addView(findLabel);
 
         LinearLayout findRow = new LinearLayout(this);
         findRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -875,7 +878,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (!t.isEmpty()) sendTrainerCommands("next " + t);
         });
         findRow.addView(nextBtn, new LinearLayout.LayoutParams(dp(76), dp(44)));
-        panel.addView(findRow);
+        findBox.addView(findRow);
+        panel.addView(findBox);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -905,6 +909,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 } else {
                     info.setText(st.get("msg") != null ? st.get("msg") : "");
                     boolean ok = "1".equals(st.get("ok"));
+                    String m = st.get("msg");
+                    findBox.setVisibility(!ok && m != null && m.contains("not recognised") ? View.VISIBLE : View.GONE);
                     for (java.util.Map.Entry<String, TextView> e : valueViews.entrySet()) {
                         String v = st.get("v." + e.getKey());
                         e.getValue().setText(ok && v != null && !v.equals("-1") ? "Now: " + v : "");

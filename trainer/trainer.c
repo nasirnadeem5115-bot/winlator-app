@@ -135,12 +135,21 @@ static int pick_gold(void) {
     return 1;
 }
 
-/* gold is written by "mov [0x11F2938],eax" at VA 0x40C5B8 in the expected exe */
+/* Known builds (found by analysing both exes). In each, "mov [player-1 gold],eax" sits at sigva,
+   and every resource of a player is a 4-byte field at a fixed distance from gold (item_va()). */
+static const struct { const char *name; DWORD sigva; BYTE sig[5]; DWORD goldva; } builds[] = {
+    {"Extreme",  0x40C5B8, {0xA3, 0x38, 0x29, 0x1F, 0x01}, 0x11F2938},
+    {"Crusader", 0x40C5A8, {0xA3, 0xF8, 0xFC, 0x15, 0x01}, 0x115FCF8},
+};
+static const char *g_build = "";
 static int verify(void) {
-    static const BYTE sig[5] = {0xA3, 0x38, 0x29, 0x1F, 0x01};
-    BYTE b[5];
-    if (!rd(0x40C5B8, b, 5)) return 0;
-    return memcmp(b, sig, 5) == 0;
+    int k; BYTE b[5];
+    for (k = 0; k < (int)(sizeof(builds) / sizeof(builds[0])); k++) {
+        if (rd(builds[k].sigva, b, 5) && memcmp(b, builds[k].sig, 5) == 0) {
+            g_goldva = builds[k].goldva; g_build = builds[k].name; return 1;
+        }
+    }
+    return 0;
 }
 
 static void attach(void) {
@@ -156,7 +165,8 @@ static void attach(void) {
     if (!g_proc) { strcpy(g_msg, "Cannot open game process (run both in the same container)."); return; }
     g_pid = pid;
     g_ok = verify();
-    strcpy(g_msg, g_ok ? "Connected. Trainer ACTIVE." : "Game found. Type your gold number below and press Scan (see steps).");
+    if (g_ok) sprintf(g_msg, "Connected to Stronghold %s. Trainer ACTIVE.", g_build);
+    else strcpy(g_msg, "Game found but build not recognised. Use Find gold below.");
 }
 
 
