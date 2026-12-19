@@ -26,6 +26,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
+import android.widget.Switch;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -673,60 +674,107 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void showStrongholdTrainerPanel() {
-        if (!(trainerBubble instanceof View) || trainerBubble.getParent() == null) return;
+        if (trainerBubble == null || trainerBubble.getParent() == null) return;
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(12);
         panel.setPadding(pad, pad, pad, pad);
-        panel.setBackgroundColor(Color.rgb(30, 24, 38));
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setColor(Color.rgb(25, 22, 32));
+        panelBg.setCornerRadius(dp(14));
+        panelBg.setStroke(dp(1), Color.rgb(115, 75, 145));
+        panel.setBackground(panelBg);
 
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
-        heading.setText("STRONGHOLD TRAINER");
+        heading.setText("⚔  STRONGHOLD TRAINER");
         heading.setTextColor(Color.WHITE);
-        heading.setTextSize(18);
-        heading.setGravity(Gravity.CENTER);
-        panel.addView(heading);
+        heading.setTextSize(16);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        titleRow.addView(heading, new LinearLayout.LayoutParams(0, dp(40), 1));
+        TextView close = new TextView(this);
+        close.setText("✕");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(20);
+        close.setGravity(Gravity.CENTER);
+        titleRow.addView(close, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        panel.addView(titleRow);
 
-        TextView status = new TextView(this);
-        status.setText("Game memory is not connected. Cheat buttons remain disabled so they cannot pretend to change resources.");
-        status.setTextColor(Color.rgb(255, 210, 120));
-        status.setPadding(0, dp(8), 0, dp(10));
-        panel.addView(status);
+        TextView info = new TextView(this);
+        info.setText("CHEAT CONNECTION: NOT READY\nSwitches are locked until real game-memory controls are verified. No fake resource changes.");
+        info.setTextColor(Color.rgb(255, 205, 125));
+        info.setTextSize(11);
+        info.setPadding(0, dp(4), 0, dp(10));
+        panel.addView(info);
 
-        String[] resources = {"Gold", "Wood", "Stone", "Iron", "Pitch", "Food",
-            "Weapons", "Population", "Popularity", "Unit health"};
-        for (String resource : resources) {
-            Button action = new Button(this);
-            action.setAllCaps(false);
-            action.setText(resource + " — not connected");
-            action.setEnabled(false);
-            panel.addView(action, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        String[][] items = {
+            {"🪙", "Gold"}, {"🪵", "Wood"}, {"🪨", "Stone"}, {"⛓", "Iron"},
+            {"🔥", "Pitch"}, {"🍎", "Food"}, {"⚔", "Weapons"}, {"👥", "Population"},
+            {"⭐", "Popularity"}, {"❤️", "Unit health"}
+        };
+        for (String[] item : items) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), 0, dp(8), 0);
+            GradientDrawable rowBg = new GradientDrawable();
+            rowBg.setColor(Color.rgb(43, 37, 52));
+            rowBg.setCornerRadius(dp(9));
+            row.setBackground(rowBg);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+            rowParams.bottomMargin = dp(6);
+            panel.addView(row, rowParams);
+
+            TextView symbol = new TextView(this);
+            symbol.setText(item[0]);
+            symbol.setTextSize(17);
+            symbol.setGravity(Gravity.CENTER);
+            row.addView(symbol, new LinearLayout.LayoutParams(dp(34), dp(42)));
+
+            TextView name = new TextView(this);
+            name.setText(item[1]);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(14);
+            row.addView(name, new LinearLayout.LayoutParams(0, dp(42), 1));
+
+            Switch toggle = new Switch(this);
+            toggle.setText("");
+            toggle.setChecked(false);
+            toggle.setEnabled(false);
+            toggle.setContentDescription(item[1] + " cheat unavailable until game connection is verified");
+            row.addView(toggle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
         }
 
-        TextView note = new TextView(this);
-        note.setText("These controls will only be enabled after each resource is verified against the running game.");
-        note.setTextColor(Color.LTGRAY);
-        note.setPadding(0, dp(8), 0, 0);
-        panel.addView(note);
+        TextView footer = new TextView(this);
+        footer.setText("OFF = inactive  •  ON controls unlock only after the game value is genuinely changed and verified.");
+        footer.setTextColor(Color.LTGRAY);
+        footer.setTextSize(10);
+        footer.setPadding(0, dp(4), 0, 0);
+        panel.addView(footer);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(true);
         scroll.addView(panel);
 
-        int width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(24));
-        int height = Math.min(dp(420), (int)(getResources().getDisplayMetrics().heightPixels * 0.62f));
+        int width = Math.min(dp(300), getResources().getDisplayMetrics().widthPixels - dp(24));
+        int height = Math.min(dp(430), (int)(getResources().getDisplayMetrics().heightPixels * 0.68f));
         PopupWindow popup = new PopupWindow(scroll, width, height, true);
         popup.setBackgroundDrawable(new GradientDrawable());
         popup.setOutsideTouchable(true);
-        popup.setElevation(dp(14));
+        popup.setElevation(dp(16));
         popup.setClippingEnabled(true);
+        close.setOnClickListener(v -> popup.dismiss());
 
         View anchor = trainerBubble;
         anchor.post(() -> {
             if (!isFinishing() && anchor.getParent() != null && !popup.isShowing()) {
-                popup.showAsDropDown(anchor, -((width - anchor.getWidth()) / 2), dp(6),
+                popup.showAsDropDown(anchor, -((width - anchor.getWidth()) / 2), dp(4),
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             }
         });
