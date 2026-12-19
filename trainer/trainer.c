@@ -288,7 +288,10 @@ static int castle_apply(int on, const char *only) {
 }
 /* Desired state = (switch ON ? chosen lord : nothing). Always restores the originals first, then installs the chosen lord. */
 static void castle_sync(void) {
+    static int cleaned = 0;
     const char *want = g_x_castle ? g_castle_lord : "";
+    /* The custom AI castle is no longer offered: put every AI lord's original castle back once per start. */
+    if (g_ok && !cleaned) { cleaned = 1; castle_apply(0, ""); }
     if (!g_ok || !strcmp(want, g_castle_done)) return;
     castle_apply(0, "");
     if (want[0]) castle_apply(1, want);
