@@ -704,7 +704,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         panel.addView(titleRow);
 
         TextView info = new TextView(this);
-        info.setText("CHEAT CONNECTION: NOT READY\nSwitches are locked until real game-memory controls are verified. No fake resource changes.");
+        info.setText("CONTROL TEST MODE: switches respond to touch. Game-memory connection is not implemented yet; game resources will not change.");
         info.setTextColor(Color.rgb(255, 205, 125));
         info.setTextSize(11);
         info.setPadding(0, dp(4), 0, dp(10));
@@ -744,14 +744,17 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             Switch toggle = new Switch(this);
             toggle.setText("");
             toggle.setChecked(false);
-            toggle.setEnabled(false);
-            toggle.setContentDescription(item[1] + " cheat unavailable until game connection is verified");
+            toggle.setEnabled(true);
+            toggle.setContentDescription(item[1] + " control test switch; game-memory cheat is not connected");
+            toggle.setOnCheckedChangeListener((button, checked) -> {
+                info.setText(item[1] + (checked ? " switch is ON" : " switch is OFF") + ". This confirms the control responds; the game value is unchanged until a verified memory bridge is added.");
+            });
             row.addView(toggle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
         }
 
         TextView footer = new TextView(this);
-        footer.setText("OFF = inactive  •  ON controls unlock only after the game value is genuinely changed and verified.");
+        footer.setText("Touch switches to test ON/OFF. These are responsive UI controls only, not active game cheats yet.");
         footer.setTextColor(Color.LTGRAY);
         footer.setTextSize(10);
         footer.setPadding(0, dp(4), 0, 0);
