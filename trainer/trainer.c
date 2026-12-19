@@ -47,7 +47,7 @@ static Item items[] = {
 #define IMAGE_BASE 0x400000u
 
 static HWND g_edit, g_wnd, g_status, g_name[64], g_now[64], g_give[64], g_on[64], g_tab[3];
-static int g_state[64], g_page = 0, g_ok = 0;
+static int g_state[64], g_page = 0, g_ok = 0, g_hp_applied = 0;
 static HBRUSH g_bg;
 static HFONT g_font;
 static HANDLE g_proc = 0;
@@ -160,7 +160,7 @@ static void attach(void) {
         if (GetExitCodeProcess(g_proc, &code) && code == STILL_ACTIVE) return;
     }
     if (g_proc) { CloseHandle(g_proc); g_proc = 0; }
-    g_pid = 0; g_ok = 0; g_goldva = 0; g_bldva = 0; g_ncand = 0;
+    g_pid = 0; g_ok = 0; g_goldva = 0; g_bldva = 0; g_hp_applied = 0; g_ncand = 0;
     if (!pid) { strcpy(g_msg, "Game not running. Start Stronghold first, then this trainer."); return; }
     g_proc = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION, FALSE, pid);
     if (!g_proc) { strcpy(g_msg, "Cannot open game process (run both in the same container)."); return; }
@@ -180,8 +180,89 @@ static const char *g_dir = "C:\\shtrainer\\";
 static int g_bridge = 0;
 static long g_seq = -1;
 
+
+/* ---- Stats & unit health. Verified layout: every player stat sits at a fixed distance from gold
+   (identical in both builds, same as the public Cheat Engine tables): popularity = gold-0x4AC (int, 0..10000 = 0..100%),
+   peasant spawn counter = pop+0xC, housing capacity = pop+0x14, power bar (Extreme) = pop+0x3974 (int). ---- */
+static int g_x_pop = 0, g_x_pop2 = 0, g_x_pow = 0, g_x_hp = 0;
+static DWORD pop_va(void) { return g_goldva - 0x4AC; }
+static int is_extreme(void) { return g_build && g_build[0] == 'E'; }
+
+/* Unit-damage code (same instruction in both builds, found by byte search). kind 0: sub [edi+esi+9DC],eax  1: sub [esi+edi+9DC],ecx  2: sub [esi+9DC],eax */
+typedef struct { DWORD va[3]; } HpSites;
+static const HpSites hp_ex = {{0x5316D4, 0x532423, 0x532914}};
+static const HpSites hp_cr = {{0x5312B4, 0x532003, 0x5324F4}};
+static const BYTE hp_orig[3][7] = {
+    {0x29,0x84,0x37,0xDC,0x09,0x00,0x00}, {0x29,0x8C,0x3E,0xDC,0x09,0x00,0x00}, {0x29,0x86,0xDC,0x09,0x00,0x00,0}};
+static const int hp_len[3] = {7, 7, 6};
+static BYTE g_hp_back[3][7];
+static DWORD g_hp_stub[3];
+
+static int hp_apply(int on) {
+    const HpSites *s = is_extreme() ? &hp_ex : &hp_cr; int k;
+    if (!g_proc) return 0;
+    if (on && !g_hp_applied) {
+        for (k = 0; k < 3; k++) {            /* check every site first */
+            BYTE b[7];
+            if (!rd(s->va[k], b, hp_len[k]) || memcmp(b, hp_orig[k], hp_len[k])) return 0;
+        }
+        for (k = 0; k < 3; k++) {
+            BYTE code[40]; int n = 0; DWORD old; BYTE patch[7]; LONG rel;
+            BYTE *stub = (BYTE *)VirtualAllocEx(g_proc, 0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (!stub) return 0;
+            g_hp_stub[k] = (DWORD)(DWORD_PTR)stub;
+            rd(s->va[k], g_hp_back[k], hp_len[k]);
+            /* cmp dword [unit+0x694],1  (owner == player 1) ; je skip ; <original sub> ; skip: jmp back */
+            if (k == 0) { BYTE c[] = {0x83,0xBC,0x37,0x94,0x06,0,0,1}; memcpy(code + n, c, 8); n += 8; }
+            if (k == 1) { BYTE c[] = {0x83,0xBC,0x3E,0x94,0x06,0,0,1}; memcpy(code + n, c, 8); n += 8; }
+            if (k == 2) { BYTE c[] = {0x83,0xBE,0x94,0x06,0,0,1};      memcpy(code + n, c, 7); n += 7; }
+            code[n++] = 0x74; code[n++] = (BYTE)hp_len[k];
+            memcpy(code + n, hp_orig[k], hp_len[k]); n += hp_len[k];
+            code[n++] = 0xE9;
+            rel = (LONG)((s->va[k] + hp_len[k]) - ((DWORD)(DWORD_PTR)stub + n + 4));
+            memcpy(code + n, &rel, 4); n += 4;
+            WriteProcessMemory(g_proc, stub, code, n, 0);
+            FlushInstructionCache(g_proc, stub, n);
+            memset(patch, 0x90, 7); patch[0] = 0xE9;
+            rel = (LONG)((DWORD)(DWORD_PTR)stub - (s->va[k] + 5)); memcpy(patch + 1, &rel, 4);
+            VirtualProtectEx(g_proc, (LPVOID)(DWORD_PTR)s->va[k], 8, PAGE_EXECUTE_READWRITE, &old);
+            WriteProcessMemory(g_proc, (LPVOID)(DWORD_PTR)s->va[k], patch, hp_len[k], 0);
+            FlushInstructionCache(g_proc, (LPVOID)(DWORD_PTR)s->va[k], 8);
+        }
+        g_hp_applied = 1;
+    } else if (!on && g_hp_applied) {
+        for (k = 0; k < 3; k++) {
+            DWORD old;
+            VirtualProtectEx(g_proc, (LPVOID)(DWORD_PTR)s->va[k], 8, PAGE_EXECUTE_READWRITE, &old);
+            WriteProcessMemory(g_proc, (LPVOID)(DWORD_PTR)s->va[k], g_hp_back[k], hp_len[k], 0);
+            FlushInstructionCache(g_proc, (LPVOID)(DWORD_PTR)s->va[k], 8);
+        }
+        g_hp_applied = 0;   /* stubs stay allocated for threads still inside them */
+    }
+    return 1;
+}
+static void extras_tick(void) {
+    DWORD v, a;
+    if (!g_ok || !g_goldva) return;
+    a = pop_va();
+    if (g_x_pop  && rd(a, &v, 4) && v < 10000) { v = 10000; wr(a, &v, 4); }
+    if (g_x_pop2) {
+        if (rd(a + 0x14, &v, 4) && v < 999) { v = 999; wr(a + 0x14, &v, 4); }
+        if (rd(a + 0xC, &v, 4) && v < 4000) { v = 4000; wr(a + 0xC, &v, 4); }
+    }
+    if (g_x_pow && is_extreme() && rd(a + 0x3974, &v, 4) && v < 7000) { v = 7000; wr(a + 0x3974, &v, 4); }
+}
+static int extras_set(const char *g, int on) {
+    if (!strcmp(g, "popularity")) { g_x_pop = on; return 1; }
+    if (!strcmp(g, "population")) { g_x_pop2 = on; return 1; }
+    if (!strcmp(g, "power")) { g_x_pow = on; return 1; }
+    if (!strcmp(g, "health")) { g_x_hp = on; return 1; }
+    return 0;
+}
+
 static void group_set(const char *g, int on) {
     int k, i;
+    if (extras_set(g, on)) return;
     for (k = 0; k < (int)(sizeof(groups) / sizeof(groups[0])); k++)
         if (!strcmp(groups[k].g, g)) for (i = groups[k].a; i <= groups[k].b; i++) g_state[i] = on;
 }
@@ -218,6 +299,7 @@ static void bridge_poll(void) {
         }
         fclose(f);
     }
+    if (g_ok) hp_apply(g_x_hp);
     sprintf(p, "%sstatus.txt", g_dir); sprintf(tmp, "%sstatus.tmp", g_dir);
     f = fopen(tmp, "w");
     if (f) {
@@ -225,6 +307,13 @@ static void bridge_poll(void) {
         for (i = 0; i < (int)(sizeof(groups) / sizeof(groups[0])); i++) {
             DWORD v = 0; int have = g_ok && readv(groups[i].a, &v);
             fprintf(f, "v.%s=%ld\n", groups[i].g, have ? (long)v : -1L);
+        }
+        {
+            DWORD v = 0;
+            fprintf(f, "v.popularity=%ld\n", (g_ok && rd(pop_va(), &v, 4)) ? (long)(v / 100) : -1L);
+            fprintf(f, "v.population=%ld\n", (g_ok && rd(pop_va() + 0x14, &v, 4)) ? (long)v : -1L);
+            fprintf(f, "v.power=%ld\n", (g_ok && is_extreme() && rd(pop_va() + 0x3974, &v, 4)) ? (long)v : -1L);
+            fprintf(f, "v.health=%d\n", g_hp_applied);
         }
         fclose(f);
         MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
@@ -294,6 +383,7 @@ static DWORD WINAPI freeze_thread(LPVOID unused) {
         if (g_ok) {
             int i;
             if (++tick >= 50) { tick = 0; fill_stock(); }
+            extras_tick();
             for (i = 0; i < N; i++) if (g_state[i]) {
                 DWORD v;
                 if (readv(i, &v) && v < FLOOR_TOTAL) writev(i, FLOOR_TOTAL);

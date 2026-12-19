@@ -788,7 +788,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String[][] items = {
             {"🪙", "Gold", "gold"}, {"🪵", "Wood", "wood"}, {"🪨", "Stone", "stone"}, {"⛓", "Iron", "iron"},
             {"🔥", "Pitch", "pitch"}, {"🍎", "Food", "food"}, {"⚔", "Weapons", "weapons"},
-            {"👥", "Population", null}, {"⭐", "Popularity", null}, {"❤️", "Unit health", null}
+            {"👥", "Population", "population"}, {"⭐", "Popularity", "popularity"}, {"❤️", "Unit health", "health"},
+            {"⚡", "Power bar (Extreme)", "power"}
         };
         final java.util.HashMap<String, TextView> valueViews = new java.util.HashMap<>();
         for (String[] item : items) {
@@ -913,7 +914,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     findBox.setVisibility(!ok && m != null && m.contains("not recognised") ? View.VISIBLE : View.GONE);
                     for (java.util.Map.Entry<String, TextView> e : valueViews.entrySet()) {
                         String v = st.get("v." + e.getKey());
-                        e.getValue().setText(ok && v != null && !v.equals("-1") ? "Now: " + v : "");
+                        String shown = "";
+                        if (ok && v != null && !v.equals("-1")) {
+                            if (e.getKey().equals("health")) shown = v.equals("1") ? "Active: your units take no damage" : "";
+                            else if (e.getKey().equals("popularity")) shown = "Now: " + v + "%";
+                            else shown = "Now: " + v;
+                        }
+                        e.getValue().setText(shown);
                     }
                 }
                 if (popup.isShowing()) trainerHandler.postDelayed(this, 700);

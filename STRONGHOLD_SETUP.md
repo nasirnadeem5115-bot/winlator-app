@@ -21,7 +21,7 @@ ON keeps that resource at 9999 or higher. Status shows "Trainer ACTIVE" only aft
 
 Both `Stronghold Crusader.exe` and `Stronghold_Crusader_Extreme.exe` are recognised automatically (gold address of player 1 and the resource layout were taken from the two exes), so only the ON/OFF switches are needed. The **Find gold** scan box appears only if the status says the build is not recognised (some other version).
 
-Population, Popularity and Unit health are not available yet (no verified addresses).
+Population (housing 999 + instant peasants), Popularity (100%), Unit health (your units take no damage) and the Power bar (Extreme only) are real toggles too. Addresses come from the exes plus public Cheat Engine tables, unit damage uses a small code patch that is removed when switched OFF.
 
 ## Build
 
