@@ -35,7 +35,8 @@ static Item items[] = {
  {"Metal Armour",  "Ma", 0xDF295C, 5, 2},
 };
 #define N (int)(sizeof(items)/sizeof(items[0]))
-#define FLOOR_TOTAL 9999
+#define FLOOR_TOTAL 9999   /* gold */
+#define FLOOR_OTHER 50     /* every other resource */
 #define ID_GIVE 1000
 #define ID_ON   2000
 #define ID_PAGE 3000
@@ -354,10 +355,10 @@ static void refresh(void) {
 /* ---- Physical stock: the game derives its totals from goods stored inside building records
    (stride 0x32C, first record at obj+0x410, count at obj+8, record+2 = type, +6 = owner, goods at +0x54+4*resource).
    Switched-ON goods are topped up inside every stockpile / granary / armoury of player 1 so the piles are really full. */
-#define STOCK_CAP 16
+#define STOCK_CAP FLOOR_OTHER
 static const int item_rid[] = {14,1,3,5,6,2,8,15,9,10,11,12,13,16,17,18,19,20,21,22,23};
 static void fill_stock(void) {
-    DWORD cnt = 0; int n, i;
+    DWORD cnt = 0; int n, i; int done[64] = {0};
     if (!g_bldva || !rd(g_bldva + 8, &cnt, 4) || cnt < 2 || cnt > 5000) return;
     for (n = 1; n < (int)cnt; n++) {
         DWORD r = g_bldva + 0x410 + (DWORD)(n - 1) * 0x32C;
@@ -369,7 +370,8 @@ static void fill_stock(void) {
         else continue;
         for (i = 1; i < N; i++) if (g_state[i]) {
             int rid = item_rid[i]; DWORD v;
-            if (rid < lo || rid > hi || rid == 14) continue;
+            if (rid < lo || rid > hi || rid == 14 || done[i]) continue;
+            done[i] = 1;
             if (rd(r + 0x54 + 4 * rid, &v, 4) && v < STOCK_CAP) { v = STOCK_CAP; wr(r + 0x54 + 4 * rid, &v, 4); }
         }
     }
@@ -386,7 +388,7 @@ static DWORD WINAPI freeze_thread(LPVOID unused) {
             extras_tick();
             for (i = 0; i < N; i++) if (g_state[i]) {
                 DWORD v;
-                if (readv(i, &v) && v < FLOOR_TOTAL) writev(i, FLOOR_TOTAL);
+                { DWORD fl = i == 0 ? FLOOR_TOTAL : FLOOR_OTHER; if (readv(i, &v) && v < fl) writev(i, fl); }
             }
         }
     }
