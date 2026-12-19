@@ -137,16 +137,17 @@ static int pick_gold(void) {
 
 /* Known builds (found by analysing both exes). In each, "mov [player-1 gold],eax" sits at sigva,
    and every resource of a player is a 4-byte field at a fixed distance from gold (item_va()). */
-static const struct { const char *name; DWORD sigva; BYTE sig[5]; DWORD goldva; } builds[] = {
-    {"Extreme",  0x40C5B8, {0xA3, 0x38, 0x29, 0x1F, 0x01}, 0x11F2938},
-    {"Crusader", 0x40C5A8, {0xA3, 0xF8, 0xFC, 0x15, 0x01}, 0x115FCF8},
+static const struct { const char *name; DWORD sigva; BYTE sig[5]; DWORD goldva; DWORD bldva; } builds[] = {
+    {"Extreme",  0x40C5B8, {0xA3, 0x38, 0x29, 0x1F, 0x01}, 0x11F2938, 0xF989A0},
+    {"Crusader", 0x40C5A8, {0xA3, 0xF8, 0xFC, 0x15, 0x01}, 0x115FCF8, 0xF98520},
 };
 static const char *g_build = "";
+static DWORD g_bldva = 0;
 static int verify(void) {
     int k; BYTE b[5];
     for (k = 0; k < (int)(sizeof(builds) / sizeof(builds[0])); k++) {
         if (rd(builds[k].sigva, b, 5) && memcmp(b, builds[k].sig, 5) == 0) {
-            g_goldva = builds[k].goldva; g_build = builds[k].name; return 1;
+            g_goldva = builds[k].goldva; g_bldva = builds[k].bldva; g_build = builds[k].name; return 1;
         }
     }
     return 0;
@@ -159,7 +160,7 @@ static void attach(void) {
         if (GetExitCodeProcess(g_proc, &code) && code == STILL_ACTIVE) return;
     }
     if (g_proc) { CloseHandle(g_proc); g_proc = 0; }
-    g_pid = 0; g_ok = 0; g_goldva = 0; g_ncand = 0;
+    g_pid = 0; g_ok = 0; g_goldva = 0; g_bldva = 0; g_ncand = 0;
     if (!pid) { strcpy(g_msg, "Game not running. Start Stronghold first, then this trainer."); return; }
     g_proc = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION, FALSE, pid);
     if (!g_proc) { strcpy(g_msg, "Cannot open game process (run both in the same container)."); return; }
@@ -260,12 +261,39 @@ static void refresh(void) {
 }
 
 
+
+/* ---- Physical stock: the game derives its totals from goods stored inside building records
+   (stride 0x32C, first record at obj+0x410, count at obj+8, record+2 = type, +6 = owner, goods at +0x54+4*resource).
+   Switched-ON goods are topped up inside every stockpile / granary / armoury of player 1 so the piles are really full. */
+#define STOCK_CAP 16
+static const int item_rid[] = {14,1,3,5,6,2,8,15,9,10,11,12,13,16,17,18,19,20,21,22,23};
+static void fill_stock(void) {
+    DWORD cnt = 0; int n, i;
+    if (!g_bldva || !rd(g_bldva + 8, &cnt, 4) || cnt < 2 || cnt > 5000) return;
+    for (n = 1; n < (int)cnt; n++) {
+        DWORD r = g_bldva + 0x410 + (DWORD)(n - 1) * 0x32C;
+        WORD hdr[4]; int lo, hi;
+        if (!rd(r, hdr, 8) || hdr[0] != 2 || (short)hdr[3] != 1) continue;
+        if (hdr[1] == 0x0A) { lo = 1; hi = 15; }
+        else if (hdr[1] == 0x13) { lo = 9; hi = 12; }
+        else if (hdr[1] == 0x0B) { lo = 16; hi = 23; }
+        else continue;
+        for (i = 1; i < N; i++) if (g_state[i]) {
+            int rid = item_rid[i]; DWORD v;
+            if (rid < lo || rid > hi || rid == 14) continue;
+            if (rd(r + 0x54 + 4 * rid, &v, 4) && v < STOCK_CAP) { v = STOCK_CAP; wr(r + 0x54 + 4 * rid, &v, 4); }
+        }
+    }
+}
+
 /* Keeps every switched-ON item at FLOOR_TOTAL. Runs every few ms so the game cannot overwrite it between ticks. */
 static DWORD WINAPI freeze_thread(LPVOID unused) {
+    int tick = 0;
     for (;;) {
         Sleep(4);
         if (g_ok) {
             int i;
+            if (++tick >= 50) { tick = 0; fill_stock(); }
             for (i = 0; i < N; i++) if (g_state[i]) {
                 DWORD v;
                 if (readv(i, &v) && v < FLOOR_TOTAL) writev(i, FLOOR_TOTAL);
