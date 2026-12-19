@@ -260,11 +260,12 @@ static void extras_tick(void) {
 /* ---- AI castle: copies C:\\shtrainer\\castle.aiv over every AI lord castle in <game folder>\\aiv (backup kept as .bak), or restores them. ---- */
 static const char *lords[] = {"Abbot","caliph","Emir","frederick","marshal","Nizar","phillip","pig","rat","richard","saladin","sheriff","snake","Sultan","wazir","wolf"};
 static int g_x_castle = 0, g_castle_applied = 0, g_castle_n = 0;
+static char g_cmsg[300] = "";
 static int castle_apply(int on) {
     char src[MAX_PATH], dst[MAX_PATH], bak[MAX_PATH]; int l, v, n = 0;
-    if (!g_gamedir[0]) return 0;
+    if (!g_gamedir[0]) { strcpy(g_cmsg, "game folder unknown"); return 0; }
     sprintf(src, "%scastle.aiv", g_dir);
-    if (on && GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) { strcpy(g_msg, "castle.aiv missing in C:\\shtrainer"); return 0; }
+    if (on && GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) { strcpy(g_cmsg, "castle.aiv missing in C:\\shtrainer (reinstall latest APK)"); return 0; }
     for (l = 0; l < (int)(sizeof(lords) / sizeof(lords[0])); l++)
         for (v = 1; v <= 8; v++) {
             sprintf(dst, "%saiv\\%s%d.aiv", g_gamedir, lords[l], v);
@@ -278,6 +279,8 @@ static int castle_apply(int on) {
             }
         }
     g_castle_n = on ? n : 0;
+    if (n > 0) sprintf(g_cmsg, "%s %d files in %saiv", on ? "replaced" : "restored", n, g_gamedir);
+    else sprintf(g_cmsg, "no aiv files found in %saiv", g_gamedir);
     return n > 0;
 }
 static void castle_sync(void) {
@@ -349,7 +352,7 @@ static void bridge_poll(void) {
             fprintf(f, "v.population=%ld\n", (g_ok && rd(pop_va() + 0x14, &v, 4)) ? (long)v : -1L);
             fprintf(f, "v.power=%ld\n", (g_ok && is_extreme() && rd(pop_va() + 0x3974, &v, 4)) ? (long)v : -1L);
             fprintf(f, "v.health=%d\n", g_hp_applied);
-            fprintf(f, "v.castle=%d\n", g_castle_applied ? g_castle_n : 0);
+            fprintf(f, "v.castle=%d\ncmsg=%s\n", g_castle_applied ? g_castle_n : 0, g_cmsg);
         }
         fclose(f);
         MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);

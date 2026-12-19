@@ -928,6 +928,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                             else if (e.getKey().equals("castle")) shown = v.equals("0") ? "" : "Installed on " + v + " AI castles - start a NEW skirmish";
                             else shown = "Now: " + v;
                         }
+                        if (e.getKey().equals("castle") && Boolean.TRUE.equals(trainerOn.get("castle")) && st.get("cmsg") != null && !st.get("cmsg").isEmpty()) shown = st.get("cmsg") + (shown.isEmpty() ? "" : " | " + shown);
                         e.getValue().setText(shown);
                     }
                 }
